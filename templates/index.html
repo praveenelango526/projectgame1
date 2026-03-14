@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>What Kind of Human Are You? 🧠</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --dark: #1a1a2e;
+      --card: #16213e;
+      --radius: 20px;
+      --transition: 0.3s cubic-bezier(.4,0,.2,1);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: var(--dark);
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      overflow-x: hidden;
+    }
+
+    /* Animated background blobs */
+    body::before, body::after {
+      content: '';
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.14;
+      pointer-events: none;
+      z-index: 0;
+    }
+    body::before {
+      width: 500px; height: 500px;
+      background: #ff6b6b;
+      top: -120px; left: -120px;
+      animation: blob1 9s ease-in-out infinite alternate;
+    }
+    body::after {
+      width: 420px; height: 420px;
+      background: #48dbfb;
+      bottom: -100px; right: -100px;
+      animation: blob2 11s ease-in-out infinite alternate;
+    }
+    @keyframes blob1 { to { transform: translate(80px, 60px) scale(1.2); } }
+    @keyframes blob2 { to { transform: translate(-60px, -40px) scale(1.15); } }
+
+    /* ── Card shell (shared by all screens) ── */
+    .screen {
+      position: relative;
+      z-index: 1;
+      background: var(--card);
+      border-radius: 28px;
+      padding: clamp(2rem, 6vw, 3rem);
+      max-width: 560px;
+      width: 100%;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.55);
+      text-align: center;
+      display: none;           /* hidden by default; JS toggles */
+    }
+    .screen.active { display: block; animation: popIn .45s ease; }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: scale(0.88); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(50px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes bounceIn {
+      0%   { transform: translateY(0); }
+      40%  { transform: translateY(-16px); }
+      65%  { transform: translateY(-6px); }
+      100% { transform: translateY(0); }
+    }
+
+    /* ── Welcome ── */
+    .game-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(2rem, 7vw, 2.8rem);
+      line-height: 1.2;
+      margin-bottom: .5rem;
+      background: linear-gradient(135deg,#ff6b6b,#ffd32a,#0be881,#48dbfb,#ff9ff3);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .game-sub {
+      color: rgba(255,255,255,.5);
+      font-size: .92rem;
+      font-weight: 600;
+      margin-bottom: 2rem;
+    }
+    .field-label {
+      display: block;
+      font-size: .75rem;
+      font-weight: 700;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,.4);
+      margin-bottom: .5rem;
+    }
+    .name-input {
+      width: 100%;
+      background: rgba(255,255,255,.07);
+      border: 2px solid rgba(255,255,255,.15);
+      border-radius: 14px;
+      padding: 14px 18px;
+      font-family: 'Nunito', sans-serif;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #fff;
+      text-align: center;
+      outline: none;
+      transition: border-color var(--transition);
+      margin-bottom: 1.5rem;
+    }
+    .name-input:focus { border-color: #ff9ff3; }
+    .name-input::placeholder { color: rgba(255,255,255,.22); }
+
+    /* ── Question ── */
+    #qScreen.active { animation: slideIn .4s ease; }
+
+    .progress-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 1.75rem;
+    }
+    .progress-bar {
+      flex: 1;
+      height: 8px;
+      background: rgba(255,255,255,.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width .5s ease, background .5s ease;
+    }
+    .progress-label {
+      font-size: .75rem;
+      font-weight: 700;
+      color: rgba(255,255,255,.35);
+      white-space: nowrap;
+    }
+    .q-emoji {
+      font-size: 3rem;
+      display: block;
+      margin-bottom: .7rem;
+      animation: bounceIn .6s ease;
+    }
+    .q-text {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.25rem, 4vw, 1.65rem);
+      color: #fff;
+      margin-bottom: 1.5rem;
+      line-height: 1.3;
+    }
+
+    /* Options grid */
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 1.5rem;
+    }
+    .opt-btn {
+      background: rgba(255,255,255,.07);
+      border: 2px solid rgba(255,255,255,.12);
+      border-radius: 14px;
+      padding: 13px 8px;
+      font-family: 'Nunito', sans-serif;
+      font-size: .88rem;
+      font-weight: 700;
+      color: #eee;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      line-height: 1.3;
+      transition: all var(--transition);
+    }
+    .opt-btn .oe { font-size: 1.55rem; }
+    .opt-btn:hover {
+      transform: translateY(-3px) scale(1.04);
+      box-shadow: 0 8px 24px rgba(0,0,0,.3);
+    }
+    .opt-btn.chosen {
+      transform: scale(.97);
+    }
+
+    /* Next / Submit button */
+    .action-btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 14px;
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.1rem;
+      letter-spacing: .03em;
+      cursor: pointer;
+      color: #1a1a2e;
+      transition: all var(--transition);
+      box-shadow: 0 6px 20px rgba(0,0,0,.3);
+    }
+    .action-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 28px rgba(0,0,0,.4);
+    }
+    .action-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+    /* ── Loading ── */
+    .load-emoji {
+      font-size: 4rem;
+      display: block;
+      margin-bottom: 1rem;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .load-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.5rem;
+      color: #fff;
+      margin-bottom: .5rem;
+    }
+    .load-sub { color: rgba(255,255,255,.4); font-size: .88rem; }
+
+    /* ── Result ── */
+    .res-emoji {
+      font-size: 4.5rem;
+      display: block;
+      margin-bottom: .75rem;
+      animation: bounceIn .8s ease;
+    }
+    .res-title {
+      font-family: 'Fredoka One', cursive;
+      font-size: clamp(1.6rem, 5vw, 2.2rem);
+      margin-bottom: .5rem;
+    }
+    .res-headline {
+      font-size: .92rem;
+      font-weight: 700;
+      color: rgba(255,255,255,.65);
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .verdict-box {
+      background: rgba(255,255,255,.07);
+      border: 1px solid rgba(255,255,255,.12);
+      border-radius: 14px;
+      padding: 16px 20px;
+      font-size: .97rem;
+      font-weight: 700;
+      font-style: italic;
+      color: #fff;
+      margin-bottom: 1.5rem;
+      line-height: 1.5;
+    }
+    .analysis-list {
+      list-style: none;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 1.5rem;
+    }
+    .analysis-list li {
+      background: rgba(255,255,255,.05);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: .83rem;
+      font-weight: 600;
+      color: rgba(255,255,255,.72);
+      border-left: 3px solid;
+      line-height: 1.4;
+    }
+    .stats-wrap { margin-bottom: 1.5rem; }
+    .stat-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .stat-lbl {
+      font-size: .75rem;
+      font-weight: 700;
+      text-transform: capitalize;
+      color: rgba(255,255,255,.45);
+      width: 120px;
+      text-align: right;
+      flex-shrink: 0;
+    }
+    .stat-bar {
+      flex: 1;
+      height: 10px;
+      background: rgba(255,255,255,.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .stat-fill {
+      height: 100%;
+      border-radius: 99px;
+      width: 0%;
+      transition: width 1s ease;
+    }
+    .stat-pct {
+      font-size: .75rem;
+      font-weight: 800;
+      width: 34px;
+      flex-shrink: 0;
+    }
+    .again-btn {
+      width: 100%;
+      padding: 15px;
+      border: none;
+      border-radius: 14px;
+      font-family: 'Fredoka One', cursive;
+      font-size: 1.1rem;
+      cursor: pointer;
+      background: linear-gradient(135deg,#ff6b6b,#ff9f43);
+      color: #fff;
+      transition: all var(--transition);
+      box-shadow: 0 6px 20px rgba(255,107,107,.35);
+    }
+    .again-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(255,107,107,.5); }
+
+    @media (max-width: 400px) {
+      .options-grid { grid-template-columns: 1fr; }
+      .stat-lbl { width: 85px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ============== WELCOME ============== -->
+<div class="screen active" id="welcomeScreen">
+  <h1 class="game-title">What Kind of Human Are You? 🧠</h1>
+  <p class="game-sub">6 unhinged questions · 1 shockingly accurate result</p>
+  <label class="field-label" for="nameInput">Your name</label>
+  <input class="name-input" id="nameInput" type="text"
+         placeholder="e.g. Priya, Alex, Arjun…" maxlength="30" autocomplete="off"/>
+  <button class="action-btn" id="startBtn"
+          style="background:linear-gradient(135deg,#ff6b6b,#ff9f43);"
+          onclick="startGame()">
+    Let's Find Out 🚀
+  </button>
+</div>
+
+<!-- ============== QUESTION ============== -->
+<div class="screen" id="qScreen">
+  <div class="progress-row">
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <span class="progress-label" id="progressLabel">1 / 6</span>
+  </div>
+  <span class="q-emoji" id="qEmoji"></span>
+  <p class="q-text" id="qText"></p>
+  <div class="options-grid" id="optionsGrid"></div>
+  <button class="action-btn" id="nextBtn" disabled onclick="nextQuestion()">Next →</button>
+</div>
+
+<!-- ============== LOADING ============== -->
+<div class="screen" id="loadingScreen">
+  <span class="load-emoji">🔮</span>
+  <p class="load-title" id="loadTitle">Analysing your soul…</p>
+  <p class="load-sub">This requires deep cosmic thought.</p>
+</div>
+
+<!-- ============== RESULT ============== -->
+<div class="screen" id="resultScreen">
+  <span class="res-emoji"  id="resEmoji"></span>
+  <h2 class="res-title"    id="resTitle"></h2>
+  <p  class="res-headline" id="resHeadline"></p>
+  <div class="verdict-box" id="resVerdict"></div>
+  <ul class="analysis-list" id="resAnalysis"></ul>
+  <div class="stats-wrap"   id="resStats"></div>
+  <button class="again-btn" onclick="resetGame()">Play Again 🔄</button>
+</div>
+
+<script>
+// ================================================================
+// QUESTIONS — one question shown at a time, all multiple-choice
+// ================================================================
+const QUESTIONS = [
+  {
+    id: "food", emoji: "🍕", color: "#ff6b6b",
+    text: "What's your go-to comfort food?",
+    options: [
+      {e:"🍕",l:"Pizza",     v:"pizza"},
+      {e:"🍔",l:"Burger",    v:"burger"},
+      {e:"🍣",l:"Sushi",     v:"sushi"},
+      {e:"🌮",l:"Tacos",     v:"tacos"},
+      {e:"🍜",l:"Noodles",   v:"noodles"},
+      {e:"🍦",l:"Ice Cream", v:"ice cream"},
+    ],
+  },
+  {
+    id: "sleep", emoji: "🌙", color: "#ff9ff3",
+    text: "When do you actually go to sleep?",
+    options: [
+      {e:"🐔",l:"Before 10pm", v:"before 10"},
+      {e:"🌛",l:"10pm – 12am", v:"10-12pm"},
+      {e:"🦉",l:"12am – 2am",  v:"12-2am"},
+      {e:"🧟",l:"After 2am",   v:"after 2am"},
+    ],
+  },
+  {
+    id: "superpower", emoji: "⚡", color: "#ffd32a",
+    text: "Pick a superpower. (There are wrong answers.)",
+    options: [
+      {e:"🦅",l:"Fly",             v:"fly"},
+      {e:"👻",l:"Invisible",       v:"invisible"},
+      {e:"🧠",l:"Telepathy",       v:"telepathy"},
+      {e:"⏰",l:"Time Travel",     v:"time travel"},
+      {e:"💪",l:"Super Strength",  v:"super strength"},
+      {e:"🍫",l:"Infinite Snacks", v:"infinite snacks"},
+    ],
+  },
+  {
+    id: "animal", emoji: "🦄", color: "#0be881",
+    text: "Past life — which animal were you?",
+    options: [
+      {e:"🦁",l:"Lion",    v:"a lion"},
+      {e:"🐼",l:"Panda",   v:"a panda"},
+      {e:"🦊",l:"Fox",     v:"a fox"},
+      {e:"🐙",l:"Octopus", v:"an octopus"},
+      {e:"🦥",l:"Sloth",   v:"a sloth"},
+      {e:"🐉",l:"Dragon",  v:"a dragon"},
+    ],
+  },
+  {
+    id: "weekend", emoji: "🛋️", color: "#ff9f43",
+    text: "Perfect weekend with zero plans — what happens?",
+    options: [
+      {e:"😴",l:"Sleep all day",     v:"sleeping all day"},
+      {e:"🎮",l:"Gaming marathon",   v:"gaming"},
+      {e:"🏔️",l:"Outdoor adventure", v:"outdoor adventure"},
+      {e:"📚",l:"Books & tea",       v:"reading books"},
+      {e:"🎉",l:"Party mode",        v:"partying"},
+      {e:"🎨",l:"Create something",  v:"being creative"},
+    ],
+  },
+  {
+    id: "vibe", emoji: "✨", color: "#48dbfb",
+    text: "One word for your current vibe:",
+    options: [
+      {e:"🔥",l:"Chaotic",  v:"chaotic"},
+      {e:"😌",l:"Chill",    v:"chill"},
+      {e:"🤔",l:"Confused", v:"confused"},
+      {e:"💅",l:"Iconic",   v:"iconic"},
+      {e:"😴",l:"Tired",    v:"tired"},
+      {e:"🌟",l:"Thriving", v:"thriving"},
+    ],
+  },
+];
+
+// ── State ──────────────────────────────────────────────────────
+let currentQ    = 0;
+let answers     = {};
+let playerName  = "";
+let chosen      = null;   // currently selected option value
+
+// ── Screen switcher ────────────────────────────────────────────
+// Uses explicit display so there is zero CSS timing race condition
+function show(id) {
+  ["welcomeScreen","qScreen","loadingScreen","resultScreen"].forEach(function(sid) {
+    var el = document.getElementById(sid);
+    el.style.display = "none";
+    el.classList.remove("active");
+  });
+  var target = document.getElementById(id);
+  target.style.display = "block";
+  target.classList.add("active");
+  target.style.animation = "none";
+  void target.offsetWidth;
+  target.style.animation = "";
+}
+
+// ── Start game ─────────────────────────────────────────────────
+function startGame() {
+  playerName = document.getElementById("nameInput").value.trim() || "Mystery Human";
+  currentQ   = 0;
+  answers    = {};
+  show("qScreen");
+  renderQuestion();
+}
+
+// ── Render one question ────────────────────────────────────────
+function renderQuestion() {
+  const q     = QUESTIONS[currentQ];
+  const total = QUESTIONS.length;
+  chosen      = null;
+
+  // Progress bar
+  document.getElementById("progressFill").style.width      = ((currentQ / total) * 100) + "%";
+  document.getElementById("progressFill").style.background = q.color;
+  document.getElementById("progressLabel").textContent     = `${currentQ + 1} / ${total}`;
+
+  // Question header — re-trigger bounce animation
+  const emojiEl = document.getElementById("qEmoji");
+  emojiEl.textContent = q.emoji;
+  emojiEl.style.animation = "none";
+  void emojiEl.offsetWidth;
+  emojiEl.style.animation = "bounceIn .6s ease";
+
+  document.getElementById("qText").textContent = q.text;
+
+  // Next button
+  const nextBtn = document.getElementById("nextBtn");
+  nextBtn.disabled          = true;
+  nextBtn.style.background  = q.color;
+  nextBtn.style.color       = "#1a1a2e";
+  nextBtn.textContent       = currentQ === total - 1 ? "See My Result 🎉" : "Next →";
+
+  // Build option buttons
+  const grid = document.getElementById("optionsGrid");
+  grid.innerHTML = "";
+
+  // Use 2-col for 6 options, 2-col for 4 options too
+  grid.style.gridTemplateColumns = q.options.length <= 4 ? "1fr 1fr" : "1fr 1fr";
+
+  q.options.forEach(opt => {
+    const btn       = document.createElement("button");
+    btn.className   = "opt-btn";
+    btn.innerHTML   = `<span class="oe">${opt.e}</span>${opt.l}`;
+    btn.style.color = q.color;
+
+    btn.addEventListener("click", () => {
+      // Deselect all buttons first
+      grid.querySelectorAll(".opt-btn").forEach(b => {
+        b.classList.remove("chosen");
+        b.style.borderColor = "rgba(255,255,255,.12)";
+        b.style.background  = "rgba(255,255,255,.07)";
+        b.style.boxShadow   = "none";
+      });
+
+      // Select this button
+      btn.classList.add("chosen");
+      btn.style.borderColor = q.color;
+      btn.style.background  = q.color + "20";   // ~12% opacity
+      btn.style.boxShadow   = `0 4px 18px ${q.color}55`;
+
+      chosen            = opt.v;
+      nextBtn.disabled  = false;
+    });
+
+    grid.appendChild(btn);
+  });
+
+  // Slide-in animation
+  const qs = document.getElementById("qScreen");
+  qs.style.animation = "none";
+  void qs.offsetWidth;
+  qs.style.animation = "slideIn .4s ease";
+}
+
+// ── Advance to next question ───────────────────────────────────
+function nextQuestion() {
+  if (!chosen) return;                     // nothing selected — do nothing
+
+  answers[QUESTIONS[currentQ].id] = chosen;
+  currentQ++;
+
+  if (currentQ < QUESTIONS.length) {
+    renderQuestion();                      // show next question
+  } else {
+    submitAnswers();                       // all done → call API
+  }
+}
+
+// ── Submit to Flask ────────────────────────────────────────────
+async function submitAnswers() {
+  show("loadingScreen");
+
+  const msgs  = ["Analysing your soul… 🔮","Checking snack levels… 🍕","Consulting the void… 🌌","Almost there… probably… 🤔"];
+  let   mi    = 0;
+  const lt    = document.getElementById("loadTitle");
+  const timer = setInterval(() => { lt.textContent = msgs[++mi % msgs.length]; }, 900);
+
+  try {
+    const res  = await fetch("/api/result", {
+      method:  "POST",
+      headers: { "Content-Type": "application/json" },
+      body:    JSON.stringify({ name: playerName, ...answers }),
+    });
+    const data = await res.json();
+    clearInterval(timer);
+
+    if (!data.success) throw new Error(data.error || "Something broke!");
+    displayResult(data);
+
+  } catch (err) {
+    clearInterval(timer);
+    // Show error on loading screen instead of silently resetting
+    document.getElementById("loadTitle").textContent = "Something went wrong ☹️";
+    document.querySelector(".load-sub").textContent  = err.message + " — check Flask is running.";
+    console.error("API error:", err);
+  }
+}
+
+// ── Display result ─────────────────────────────────────────────
+function displayResult(data) {
+  show("resultScreen");
+
+  document.getElementById("resEmoji").textContent    = data.emoji;
+  document.getElementById("resVerdict").textContent  = `"${data.verdict}"`;
+  document.getElementById("resHeadline").textContent = data.headline;
+
+  // Gradient title
+  const COLS = ["#ff6b6b","#ff9f43","#ffd32a","#0be881","#48dbfb","#ff9ff3"];
+  const c1   = COLS[Math.floor(Math.random() * COLS.length)];
+  const c2   = COLS[Math.floor(Math.random() * COLS.length)];
+  const rt   = document.getElementById("resTitle");
+  rt.textContent               = data.title;
+  rt.style.background          = `linear-gradient(135deg,${c1},${c2})`;
+  rt.style.webkitBackgroundClip= "text";
+  rt.style.webkitTextFillColor = "transparent";
+  rt.style.backgroundClip      = "text";
+
+  // Analysis list
+  const ul = document.getElementById("resAnalysis");
+  ul.innerHTML = "";
+  data.analysis.forEach((line, i) => {
+    const li             = document.createElement("li");
+    li.textContent       = line;
+    li.style.borderColor = COLS[i % COLS.length];
+    ul.appendChild(li);
+  });
+
+  // Stats bars
+  const sw   = document.getElementById("resStats");
+  sw.innerHTML = "";
+  const SC   = ["#ff6b6b","#0be881","#48dbfb"];
+  data.stats.forEach((s, i) => {
+    const row      = document.createElement("div");
+    row.className  = "stat-row";
+    row.innerHTML  = `
+      <span class="stat-lbl">${s.label}</span>
+      <div class="stat-bar">
+        <div class="stat-fill" style="background:${SC[i]}" data-pct="${s.value}"></div>
+      </div>
+      <span class="stat-pct" style="color:${SC[i]}">${s.value}%</span>
+    `;
+    sw.appendChild(row);
+  });
+
+  // Animate bars in
+  setTimeout(() => {
+    document.querySelectorAll(".stat-fill").forEach(b => b.style.width = b.dataset.pct + "%");
+  }, 350);
+}
+
+// ── Reset ──────────────────────────────────────────────────────
+function resetGame() {
+  currentQ   = 0;
+  answers    = {};
+  playerName = "";
+  chosen     = null;
+  document.getElementById("nameInput").value = "";
+  show("welcomeScreen");
+}
+
+// Enter key support
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const qs = document.getElementById("qScreen");
+  if (qs.classList.contains("active")) {
+    const btn = document.getElementById("nextBtn");
+    if (!btn.disabled) nextQuestion();
+  }
+});
+</script>
+</body>
+</html>
